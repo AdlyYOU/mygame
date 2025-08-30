@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+   <link rel="icon" type="image/x-icon" href="download.jpg">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Klik Target — Mini Game</title>
+  <style>
+    :root{
+      --bg:#0f172a;      /* slate-900 */
+      --panel:#111827;   /* gray-900 */
+      --text:#e5e7eb;    /* gray-200 */
+      --accent:#22d3ee;  /* cyan-400 */
+      --accent2:#a78bfa; /* violet-400 */
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:system-ui,Segoe UI,Roboto,Arial;
+      background: radial-gradient(1200px 600px at 20% -10%, #1f2937, transparent),
+                  radial-gradient(1000px 500px at 120% 10%, #1e293b, transparent),
+                  var(--bg);
+      color:var(--text); display:flex; min-height:100vh; align-items:center; justify-content:center; padding:20px;
+    }
+    .wrap{width:min(900px,100%); }
+    .top{
+      display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px;
+    }
+    .stats{
+      display:flex; gap:14px; flex-wrap:wrap;
+      background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.06);
+      padding:10px 12px; border-radius:14px;
+    }
+    .badge{padding:6px 10px; border-radius:10px; background:#0b1220; border:1px solid rgba(255,255,255,.06)}
+    .btn{
+      border:0; padding:10px 16px; border-radius:12px; cursor:pointer; font-weight:700;
+      background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#0b1020; transition:transform .05s;
+    }
+    .btn:active{ transform:scale(.98); }
+    .board{
+      position:relative; height:520px; border-radius:18px; overflow:hidden;
+      background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.02);
+      user-select:none;
+    }
+    .target{
+      position:absolute; width:70px; height:70px; border-radius:999px; cursor:pointer;
+      display:grid; place-items:center; font-weight:800; color:#0b1020;
+      background:radial-gradient(circle at 30% 30%, #fff, #fdf6e3 60%, #f0c);
+      border:3px solid #fff; box-shadow:0 8px 30px rgba(34,211,238,.35);
+      transform:translate(-50%,-50%) scale(1); transition:transform .08s ease;
+    }
+    .target:active{ transform:translate(-50%,-50%) scale(.92); }
+    .msg{
+      position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:20px;
+      background:rgba(15,23,42,.55); backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .2s;
+    }
+    .msg.show{ opacity:1; pointer-events:auto; }
+    .msg .card{
+      background:var(--panel); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:18px 20px;
+    }
+    .hint{opacity:.8; font-size:.95rem}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="stats">
+        <div class="badge">⏱️ Waktu: <b id="time">30</b>s</div>
+        <div class="badge">🎯 Skor: <b id="score">0</b></div>
+        <div class="badge">🏆 High Score: <b id="hiscore">0</b></div>
+        <div class="badge">💥 Combo: <b id="combo">x1</b></div>
+      </div>
+      <button id="startBtn" class="btn">Start Game</button>
+    </div>
+
+    <div id="board" class="board">
+      <div id="overlay" class="msg show">
+        <div class="card">
+          <h2>Klik Target — Mini Game</h2>
+          <p class="hint">Klik tombol <b>Start Game</b>. Kejar target bulat yang pindah-pindah.<br>
+          Dapatkan skor setinggi mungkin dalam <b>30 detik</b>! Combo nambah kalau kamu klik berturut-turut tanpa miss.</p>
+        </div>
+      </div>
+      <div id="target" class="target" style="display:none;">+1</div>
+    </div>
+  </div>
+
+  <script>
+    // ==== Elemen ====
+    const startBtn = document.getElementById('startBtn');
+    const board = document.getElementById('board');
+    const target = document.getElementById('target');
+    const overlay = document.getElementById('overlay');
+    const elTime = document.getElementById('time');
+    const elScore = document.getElementById('score');
+    const elHis = document.getElementById('hiscore');
+    const elCombo = document.getElementById('combo');
+
+    // ==== State ====
+    let playing = false;
+    let score = 0;
+    let hiscore = Number(localStorage.getItem('klik_target_hiscore') || 0);
+    let timeLeft = 30;
+    let combo = 1, comboTimer = null;
+    let speed = 900; // ms; makin kecil makin cepat
+    let mover = null, timer = null;
+
+    elHis.textContent = hiscore;
+
+    function rand(min, max){ return Math.random() * (max - min) + min; }
+
+    function placeTarget(){
+      const pad = 50;
+      const rect = board.getBoundingClientRect();
+      const x = rand(pad, rect.width - pad);
+      const y = rand(pad, rect.height - pad);
+      target.style.left = x + 'px';
+      target.style.top  = y + 'px';
+    }
+
+    function bumpDifficulty(){
+      // percepat tiap beberapa poin
+      if (speed > 350) speed = Math.max(350, speed - 20);
+      clearInterval(mover);
+      mover = setInterval(placeTarget, speed);
+    }
+
+    function startGame(){
+      if (playing) return;
+      playing = true;
+      score = 0; timeLeft = 30; combo = 1; speed = 900;
+      elScore.textContent = score; elTime.textContent = timeLeft; elCombo.textContent = 'x' + combo;
+      overlay.classList.remove('show');
+      target.style.display = 'grid';
+      placeTarget();
+      mover = setInterval(placeTarget, speed);
+      timer = setInterval(()=>{
+        timeLeft--; elTime.textContent = timeLeft;
+        if (timeLeft <= 0) endGame();
+      }, 1000);
+    }
+
+    function endGame(){
+      playing = false;
+      clearInterval(mover); clearInterval(timer); clearTimeout(comboTimer);
+      target.style.display = 'none';
+      if (score > hiscore){
+        hiscore = score;
+        localStorage.setItem('klik_target_hiscore', hiscore);
+      }
+      elHis.textContent = hiscore;
+      overlay.innerHTML = `
+        <div class="card">
+          <h2>Waktu Habis!</h2>
+          <p>Skor kamu: <b>${score}</b> • High score: <b>${hiscore}</b></p>
+          <button class="btn" onclick="startGame()">Main Lagi</button>
+        </div>`;
+      overlay.classList.add('show');
+    }
+
+    // Klik target = poin + combo
+    target.addEventListener('click', (e)=>{
+      if (!playing) return;
+      e.stopPropagation();
+      score += 1 * combo;
+      elScore.textContent = score;
+
+      combo = Math.min(8, combo + 1);
+      elCombo.textContent = 'x' + combo;
+      clearTimeout(comboTimer);
+      comboTimer = setTimeout(()=>{ combo = 1; elCombo.textContent = 'x1'; }, 900);
+
+      target.textContent = '+' + (1 * combo);
+      bumpDifficulty();
+      placeTarget();
+    });
+
+    // Miss click = reset combo
+    board.addEventListener('click', ()=>{
+      if (!playing) return;
+      combo = 1; elCombo.textContent = 'x1';
+      target.textContent = '+1';
+    });
+
+    // Responsif saat resize
+    window.addEventListener('resize', ()=> playing && placeTarget());
+
+    startBtn.addEventListener('click', startGame);
+  </script>
+</body>
+</html>
